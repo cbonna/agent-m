@@ -293,6 +293,7 @@ async function planSteps(result, context) {
 }
 
 const MODULE_FILE = /^docs\/architecture\/MOD-[^/]+\.md$/;
+const DECISION_FILE = /^docs\/architecture\/ARC-[^/]+\.md$/;
 // The architecture's module files at a snapshot, by path, each read with the module schema: the one read of them that backlog-checks, backlog-items and sprint-record share.
 export const moduleFiles = async (snapshot) => Promise.all(snapshot.paths.filter((each) => MODULE_FILE.test(each)).sort()
   .map(async (each) => readDocument(artifactSchemas().module, each, (await snapshot.read(each)) ?? "")));
@@ -496,13 +497,16 @@ const TEST_LEVELS = ["unit", "component", "system", "release"];
  * backlog-checks has checked; `architecture` the module files of the job's snapshot; `head` the snapshot's commit; `trailers` provenanceLines of the job. Each entry becomes a new item: `origin` the requirements and
  * use cases it realises; `## Outcome` its `outcome`, `## Acceptance` one bullet for each entry of `acceptance`; `builds_on` its `buildsOn`; `class` and `of` are not written, an entry classed duplicate is saved like
  * the others. Its `tests` are the levels its acceptance names as unit, component, system or release tests and its `level` the highest of them (unit: module, component: subsystem, system or release: system); a
- * subsystem's `integrates` is the one decision that all its modules follow. An entry whose acceptance names no level, or whose modules follow no one decision at the level subsystem, is refused with ItemsRefused
+ * subsystem's `integrates` is the one decision that all its modules follow, or, where they follow several alike, the one of them that designs exactly its modules. An entry whose acceptance names no level, or whose modules follow no one such decision at the level subsystem, is refused with ItemsRefused
  * { findings } and nothing is written. A draft without items writes nothing and its outcome names no commit. Otherwise commits once, to the product's default branch; the outcome names the commit and the files, and holds the warnings of saveItems as notes, one line each: the item, "warning:" and what it says. Throws what saveItems throws.
  */
 async function backlogItems(result, context) {
   const { snapshot, host } = context.product;
   const architecture = await moduleFiles(snapshot);
   const followed = (name) => asList(architecture.find((one) => one.id === name)?.fields.follows);
+  const decisionFiles = await Promise.all(snapshot.paths.filter((each) => DECISION_FILE.test(each)).sort().map(async (each) => readDocument(artifactSchemas().decision, each, (await snapshot.read(each)) ?? "")));
+  const designedBy = (id) => asList(decisionFiles.find((one) => one.id === id)?.fields.designs);
+  const sameSet = (a, b) => a.length === b.length && a.every((one) => b.includes(one));
   const refusals = [];
   const items = asList(result.draft?.items).map((entry) => {
     const acceptance = asList(entry.acceptance).map(String);
@@ -511,8 +515,13 @@ async function backlogItems(result, context) {
     const refuse = (what, fix) => refusals.push(finding({ artifact: String(entry.title), line: 1, kind: "error", rule: BACKLOG_RULE, what, fix }));
     if (level === null) refuse("its acceptance names no tests of a level", "name unit, component, system or release tests in the acceptance criteria");
     const modules = asList(entry.modules);
-    const decisions = modules.map(followed).reduce((common, each) => common.filter((one) => each.includes(one)), modules.length ? followed(modules[0]) : []);
-    if (level === "subsystem" && decisions.length !== 1) refuse("its modules follow no one subsystem decision, so that the item integrates none", "name the modules of one subsystem, or the tests of another level");
+    const followedAlike = modules.map(followed).reduce((common, each) => common.filter((one) => each.includes(one)), modules.length ? followed(modules[0]) : []);
+    // Where the modules follow more than one decision alike — a subsystem's and a technology decision, say —, the subsystem is the one that designs exactly the item's modules (UC-032 3: "for an
+    // integration, the subsystem's modules").
+    const exactly = followedAlike.filter((id) => sameSet(designedBy(id), modules));
+    const decisions = followedAlike.length > 1 && exactly.length === 1 ? exactly : followedAlike;
+    if (level === "subsystem" && decisions.length === 0) refuse("its modules follow no one subsystem decision, so that the item integrates none", "name the modules of one subsystem, or the tests of another level");
+    if (level === "subsystem" && decisions.length > 1) refuse(`its modules follow ${decisions.join(", ")} alike, and none of them designs exactly these modules, so that the item integrates none`, "name exactly the modules the subsystem's decision designs, or the tests of another level");
     const realises = asList(entry.realises);
     return { fields: { title: entry.title, level, realises, modules, ...(level === "subsystem" && decisions.length === 1 ? { integrates: decisions[0] } : {}), builds_on: asList(entry.buildsOn), tests, origin: realises },
       sections: [{ heading: "## Outcome", text: `\n${entry.outcome ?? ""}\n\n` }, { heading: "## Acceptance", text: `\n${acceptance.map((line) => `- ${line}`).join("\n")}\n` }] };

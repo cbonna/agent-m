@@ -220,3 +220,41 @@ test("saveItems adds, rewrites and removes items in one commit, and refuses to r
   await assert.rejects(workPlans.saveItems(lacking.host, { items: [], removed: ["ITM-777"] }, { architecture, head: HEAD, trailers: [] }), (error) => error.name === "ItemsRefused" && error.findings.length === 1 && error.findings[0].kind === "error" && /ITM-777/.test(error.findings[0].what));
   assert.deepEqual(lacking.commits, []);
 });
+
+// TST-617008 · level: unit · module: MOD-work-plans
+// guards: UC-032
+// given: a product whose modules follow a subsystem's decision and a technology decision alike, as better_rems' do: MOD-shell and MOD-window follow ARC-002 (the shell subsystem, which designs them) and ARC-009 (Electron, which
+//   designs them and MOD-pack); MOD-pack follows ARC-008 (the delivery subsystem, which designs it) and ARC-009; the decisions' files are in the snapshot; and the same product without ARC-002's file
+// input: the writer on an entry of component tests over MOD-shell and MOD-window, and on one over MOD-pack; then on the first entry over the product without ARC-002's file
+// expect: the first is saved with integrates ARC-002, the decision that designs exactly its modules (UC-032 3: "for an integration, the subsystem's modules"), the second with integrates ARC-008; without ARC-002's file
+//   no decision designs exactly the entry's modules, and it is refused with ItemsRefused, whose finding names both decisions the modules follow, and nothing is committed
+// Planted fault: taking every decision the modules follow alike, as before, refuses both entries; taking the first of them picks by order, not by what the decision designs.
+test("an integration item integrates the decision that designs exactly its modules, though its modules follow a technology decision too", async () => {
+  const decision = (id, extra) => lines("---", `id: ${id}`, `title: ${id} decision`, ...extra, "---", `# ${id} decision`, "", "## Context", "", "c", "", "## Decision", "", "d", "", "## Alternatives", "", "a", "", "## Consequences", "", "q");
+  const following = (id, follows) => module_(id, follows[0]).replace(`follows:\n  - ${follows[0]}\n`, `follows:\n${follows.map((each) => `  - ${each}\n`).join("")}`);
+  const files = {
+    "SPEC.md": FILES["SPEC.md"],
+    "docs/architecture/ARC-001-whole.md": decision("ARC-001", ["forced_by:", "  - UC-002"]),
+    "docs/architecture/ARC-002-shell.md": decision("ARC-002", ["refines: ARC-001", "forced_by:", "  - UC-002", "designs:", "  - MOD-shell", "  - MOD-window"]),
+    "docs/architecture/ARC-008-delivery.md": decision("ARC-008", ["refines: ARC-001", "forced_by:", "  - UC-002", "designs:", "  - MOD-pack"]),
+    "docs/architecture/ARC-009-electron.md": decision("ARC-009", ["refines: ARC-001", "forced_by:", "  - UC-002", "designs:", "  - MOD-shell", "  - MOD-window", "  - MOD-pack"]),
+    "docs/architecture/MOD-shell.md": following("MOD-shell", ["ARC-002", "ARC-009"]),
+    "docs/architecture/MOD-window.md": following("MOD-window", ["ARC-002", "ARC-009"]),
+    "docs/architecture/MOD-pack.md": following("MOD-pack", ["ARC-008", "ARC-009"]),
+  };
+  const shell = entry("Desktop shell subsystem integrated", { modules: ["MOD-shell", "MOD-window"], acceptance: ["Component tests of the shell subsystem."] });
+  const delivery = entry("Delivery subsystem integrated", { modules: ["MOD-pack"], acceptance: ["Component tests of the delivery subsystem."] });
+  const integrates = async (draft) => {
+    const job = jobOf([draft], { files, history: [] });
+    await job.write();
+    const { path, text } = job.commits[0].files[0];
+    return readDocument(artifactSchemas().item, path, text).fields.integrates;
+  };
+  assert.equal(await integrates(shell), "ARC-002");
+  assert.equal(await integrates(delivery), "ARC-008");
+  const without = { ...files };
+  delete without["docs/architecture/ARC-002-shell.md"];
+  const job = jobOf([shell], { files: without, history: [] });
+  await assert.rejects(job.write(), (error) => error.name === "ItemsRefused" && error.findings.some((each) => each.kind === "error" && /ARC-002/.test(each.what) && /ARC-009/.test(each.what)));
+  assert.deepEqual(job.commits, []);
+});
