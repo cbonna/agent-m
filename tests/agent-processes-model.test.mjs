@@ -76,11 +76,11 @@ test("the register names, for each supported agent, the arguments that start it 
 // guards: A JOB RUNS ON A CONNECTION THAT OFFERS ITS PARTICIPANT'S MODEL; UC-049
 // given: a fixture claude on its own PATH that records its arguments; the participant developer-a, an agent of claude-opus-5-5 on a Bridge's coding agent
 // input: agentDriver(claude, { workdir }, developer-a).send(a task)
-// expect: the agent is started with its task's arguments followed by `--model claude-opus-5-5`: ["-p", "--output-format", "json", "--model", "claude-opus-5-5"]
+// expect: the agent is started with its task's arguments — the permission mode auto among them, as a CLI session is, so that a job run without a person may write, commit and push in its checkout — followed by `--model claude-opus-5-5`: ["-p", "--output-format", "json", "--permission-mode", "auto", "--model", "claude-opus-5-5"]
 test("agentDriver — the coding agent is started with its participant's model", async () => {
   await fixture(async ({ workdir, argv }) => {
     await agentDriver(AGENT, { workdir, keyVariable: null }, PARTICIPANT).send(INPUT);
-    assert.deepEqual(argv(), ["-p", "--output-format", "json", "--model", "claude-opus-5-5"]);
+    assert.deepEqual(argv(), ["-p", "--output-format", "json", "--permission-mode", "auto", "--model", "claude-opus-5-5"]);
   });
 });
 

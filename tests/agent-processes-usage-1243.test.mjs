@@ -16,7 +16,7 @@ const node = process.execPath;
 // shapes; ids, paths and values are synthetic. The steps report input 1200 and 1500, output 30 and 45.
 const STEPS_FILE = new URL("./fixtures/agent-processes/opencode-steps.jsonl", import.meta.url);
 const STEP_LINES = readFileSync(STEPS_FILE, "utf8").split("\n").filter(Boolean);
-// Claude Code's `claude -p --output-format json` result line, as TST-1239001 uses it: input 17, output 9.
+// Claude Code's `claude -p --output-format json --permission-mode auto` result line, as TST-1239001 uses it: input 17, output 9.
 const RESULT_LINE = readFileSync(new URL("./fixtures/agent-processes/claude-result.json", import.meta.url), "utf8");
 const PARTICIPANT = {
   name: "fixture-cli-agent", type: "CLI agent", model: "fixture-model", context: 200000, price: null,

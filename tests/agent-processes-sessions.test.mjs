@@ -174,7 +174,7 @@ test("TST-20261112555: an agent that is missing, not logged in or cannot be told
 // guards: UC-044; UC-049
 // given: a fixture claude for agentDriver that records its arguments and answers its task as the register's Task column reads it
 // input: agentDriver(claude, { workdir, keyVariable: null, chrome: true }, the participant without a model).send(a task); the same with chrome false; and opencode, whose Chrome is `—`, with chrome true
-// expect: claude is started with ["-p", "--output-format", "json", "--chrome"], then with ["-p", "--output-format", "json"]; opencode with its Task arguments alone
+// expect: claude is started with ["-p", "--output-format", "json", "--permission-mode", "auto", "--chrome"], then with ["-p", "--output-format", "json", "--permission-mode", "auto"]; opencode with its Task arguments alone
 test("TST-20261112556: agentDriver starts an agent with its Chrome integration where the Bridge's setting asks for it and the agent has one", async (t) => {
   const it = world(t);
   const bin = join(it.root, "task-bin");
@@ -188,9 +188,9 @@ test("TST-20261112556: agentDriver starts an agent with its Chrome integration w
   const input = { prompt: "fixture task", parts: [], output: null, findings: [], previous: null, workdir: null };
   const args = (name) => readFileSync(join(it.root, `${name}-args.txt`), "utf8");
   await agentDriver(agent("claude"), { workdir: it.workdir, keyVariable: null, endpoint: null, chrome: true }, participant()).send(input);
-  assert.equal(args("claude"), "-p --output-format json --chrome");
+  assert.equal(args("claude"), "-p --output-format json --permission-mode auto --chrome");
   await agentDriver(agent("claude"), { workdir: it.workdir, keyVariable: null, endpoint: null, chrome: false }, participant()).send(input);
-  assert.equal(args("claude"), "-p --output-format json");
+  assert.equal(args("claude"), "-p --output-format json --permission-mode auto");
   await agentDriver(agent("opencode"), { workdir: it.workdir, keyVariable: null, endpoint: null, chrome: true }, participant()).send(input);
   assert.equal(args("opencode"), "run --format json --standalone");
 });
