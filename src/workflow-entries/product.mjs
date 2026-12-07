@@ -1088,11 +1088,12 @@ function issueNumberOf(address, repository) {
   return match && match[1].replace(/\/+$/, "") === String(repository).replace(/\/+$/, "") ? Number(match[2]) : null;
 }
 
-// The pull request an event of the job workflow names, as the host reads it, else null. GitHub's event names it (`pull_request.number`). GitLab starts no pipeline for a merge on the merge request itself, but one of the push that merged it, whose commit
+// The pull request an event of the job workflow names, as the host reads it, else null. GitHub's event names it (`pull_request.number`), read
+// from the list of pull requests, which needs no permission beyond *Pull requests* (the facts would read the checks of each commit too). GitLab starts no pipeline for a merge on the merge request itself, but one of the push that merged it, whose commit
 // the environment names (`commit`): it is the merged merge request whose merge commit that is, among the merged ones.
 async function eventPullRequest(env, host) {
   const number = env.event.payload?.pull_request?.number;
-  if (Number.isInteger(number)) return (await host.pullRequestFacts(number)).pullRequest;
+  if (Number.isInteger(number)) return (await host.listPullRequests({ state: "all" })).find((each) => each.number === number) ?? null;
   const commit = env.event.payload?.commit;
   if (env.service !== "gitlab" || !commit?.sha) return null;
   const merged = await host.listPullRequests({ state: "merged" });

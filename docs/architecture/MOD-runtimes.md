@@ -228,7 +228,8 @@ push to the default branch, on the server's schedule and on a start from the ser
 product and the instance at that commit, makes the branches `trace-cache` and `overview-cache` once, as orphan commits,
 where the product has none, and runs MOD-workflow-entries' `onMainChanged`, as the instance's own
 `.github/workflows/main-changed.yml` does. It runs no agent, calls no model and reads no key. It writes with the
-workflow's own token on GitHub (`permissions: contents: write`), whose pushes start no run, and on GitLab, whose job
+workflow's own token on GitHub (`permissions: contents: write`, and `pull-requests: read` and `actions: read` for the pull
+requests and CI runs the overview reads), whose pushes start no run, and on GitLab, whose job
 token may not push unless the project allows it, with the person's token, the job being of the environment
 `agent-m-write`, as the job that writes is. Until a product's files are written again at a commit that holds this file,
 the product has none, and its pages read what its branches hold, or derive it where they hold nothing.

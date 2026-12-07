@@ -75,9 +75,10 @@ export function fakeGitHub({ repository = "alice/thesis-tool", merged = true, ti
     if (url.origin !== "https://api.github.com" || !url.pathname.startsWith(`/repos/${repository}`)) throw new TypeError(`fetch failed: ${address}`);
     requests.push({ method, path, body: init.body ? JSON.parse(init.body) : null, authorization: new Headers(init.headers ?? {}).get("authorization") });
     const paged = (list) => answer(200, page === 1 ? list : []);
-    if (method === "GET" && path === "/pulls/7") {
-      return answer(200, { number: 7, title, body, state: "closed", draft: false, html_url: `${web}/pull/7`, created_at: "2026-10-28T09:10:00Z", merged_at: merged ? "2026-10-28T09:50:00Z" : null,
-        closed_at: "2026-10-28T09:50:00Z", merge_commit_sha: merged ? MERGE : null, head: { ref: branch, sha: HEAD }, base: { ref: "main", sha: BASE } });
+    if (method === "GET" && (path === "/pulls/7" || path === "/pulls")) {
+      const pull = { number: 7, title, body, state: "closed", draft: false, html_url: `${web}/pull/7`, created_at: "2026-10-28T09:10:00Z", merged_at: merged ? "2026-10-28T09:50:00Z" : null,
+        closed_at: "2026-10-28T09:50:00Z", merge_commit_sha: merged ? MERGE : null, head: { ref: branch, sha: HEAD }, base: { ref: "main", sha: BASE } };
+      return path === "/pulls" ? paged([pull]) : answer(200, pull);
     }
     if (method === "GET" && path === "/pulls/7/commits") return paged([{ sha: HEAD, parents: [{ sha: BASE }], commit: { message: "the fix", committer: { date: "2026-10-28T09:00:00Z" } } }]);
     if (method === "GET" && path === "/pulls/7/files") return paged([{ filename: "src/store/index.mjs", status: "modified" }]);

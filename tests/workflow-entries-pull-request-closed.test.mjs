@@ -153,3 +153,18 @@ test("onPullRequestClosed — two routes that run the entry for one merge note a
     assert.deepEqual(reads(), ["/issues/12", "/issues/13", "/issues/12", "/issues/13"], "the second run reads each issue once");
   });
 });
+
+// TST-583306 · level: unit · module: MOD-workflow-entries
+// guards: ONE GITHUB TOKEN SERVES EVERY FEATURE; UC-012
+// given: the merged pull request #7 naming the fix-bug job JOB-20261028-0900-a1b2; a person's token that carries the permissions ONE GITHUB TOKEN SERVES EVERY FEATURE names, none of which reads check runs or commit statuses
+// input: onPullRequestClosed on the event pull_request, action closed
+// expect: outcome `done`; no request reads the check runs (`/commits/<sha>/check-runs`) or the commit statuses (`/commits/<sha>/statuses`) of any commit, which GitHub refuses such a token with 403
+test("onPullRequestClosed — reads the pull request without the checks of its commits", async () => {
+  await withCheckout(async (w) => {
+    const server = fakeGitHub();
+    const status = await onPullRequestClosed(w, server);
+    assert.equal(status.outcome, "done", status.summary);
+    assert.ok(server.requests.some((each) => each.method === "GET" && each.path.startsWith("/pulls")), "known positive: the pull request was read");
+    assert.deepEqual(server.requests.filter((each) => /\/check-runs$|\/statuses$/.test(each.path)).map((each) => each.path), []);
+  });
+});
