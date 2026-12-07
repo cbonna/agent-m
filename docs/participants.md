@@ -10,7 +10,7 @@ A product assigns its roles from this list through its role assignments (`docs/r
 
 | Name | Type | Model |
 |---|---|---|
-| akmaier | person | — |
+| cbonna | person | — |
 | po-opus-b | agent | claude-opus-5-5 |
 | scrum-master-opus-b | agent | claude-opus-5-5 |
 | developer-sonnet-f | agent | claude-sonnet-5-5 |
