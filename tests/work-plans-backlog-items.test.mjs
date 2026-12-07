@@ -223,11 +223,9 @@ test("saveItems adds, rewrites and removes items in one commit, and refuses to r
 
 // TST-617008 · level: unit · module: MOD-work-plans
 // guards: UC-032
-// given: a product whose modules follow a subsystem's decision and a technology decision alike, as better_rems' do: MOD-shell and MOD-window follow ARC-002 (the shell subsystem, which designs them) and ARC-009 (Electron, which
-//   designs them and MOD-pack); MOD-pack follows ARC-008 (the delivery subsystem, which designs it) and ARC-009; the decisions' files are in the snapshot; and the same product without ARC-002's file
+// given: a product whose modules follow a subsystem's decision and a technology decision alike, as better_rems' do: MOD-shell and MOD-window follow ARC-002 (the shell subsystem, which designs them) and ARC-009 (Electron, which designs them and MOD-pack); MOD-pack follows ARC-008 (the delivery subsystem, which designs it) and ARC-009; the decisions' files are in the snapshot; and the same product without ARC-002's file
 // input: the writer on an entry of component tests over MOD-shell and MOD-window, and on one over MOD-pack; then on the first entry over the product without ARC-002's file
-// expect: the first is saved with integrates ARC-002, the decision that designs exactly its modules (UC-032 3: "for an integration, the subsystem's modules"), the second with integrates ARC-008; without ARC-002's file
-//   no decision designs exactly the entry's modules, and it is refused with ItemsRefused, whose finding names both decisions the modules follow, and nothing is committed
+// expect: the first is saved with integrates ARC-002, the decision that designs exactly its modules (UC-032 3: "for an integration, the subsystem's modules"), the second with integrates ARC-008; without ARC-002's file no decision designs exactly the entry's modules, and it is refused with ItemsRefused, whose finding names both decisions the modules follow, and nothing is committed
 // Planted fault: taking every decision the modules follow alike, as before, refuses both entries; taking the first of them picks by order, not by what the decision designs.
 test("an integration item integrates the decision that designs exactly its modules, though its modules follow a technology decision too", async () => {
   const decision = (id, extra) => lines("---", `id: ${id}`, `title: ${id} decision`, ...extra, "---", `# ${id} decision`, "", "## Context", "", "c", "", "## Decision", "", "d", "", "## Alternatives", "", "a", "", "## Consequences", "", "q");

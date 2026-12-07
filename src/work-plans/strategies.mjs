@@ -504,18 +504,23 @@ async function backlogItems(result, context) {
   const { snapshot, host } = context.product;
   const architecture = await moduleFiles(snapshot);
   const followed = (name) => asList(architecture.find((one) => one.id === name)?.fields.follows);
-  const decisionFiles = await Promise.all(snapshot.paths.filter((each) => DECISION_FILE.test(each)).sort().map(async (each) => readDocument(artifactSchemas().decision, each, (await snapshot.read(each)) ?? "")));
+  // The decisions' files are read only where an item's modules follow more than one decision alike; an item whose modules follow one reads none of them.
+  const entries = asList(result.draft?.items);
+  const followedAlikeBy = (modules) => modules.map(followed).reduce((common, each) => common.filter((one) => each.includes(one)), modules.length ? followed(modules[0]) : []);
+  const decisionFiles = entries.some((entry) => followedAlikeBy(asList(entry.modules)).length > 1)
+    ? await Promise.all(snapshot.paths.filter((each) => DECISION_FILE.test(each)).sort().map(async (each) => readDocument(artifactSchemas().decision, each, (await snapshot.read(each)) ?? "")))
+    : [];
   const designedBy = (id) => asList(decisionFiles.find((one) => one.id === id)?.fields.designs);
   const sameSet = (a, b) => a.length === b.length && a.every((one) => b.includes(one));
   const refusals = [];
-  const items = asList(result.draft?.items).map((entry) => {
+  const items = entries.map((entry) => {
     const acceptance = asList(entry.acceptance).map(String);
     const tests = TEST_LEVELS.filter((level) => acceptance.some((line) => new RegExp(`\\b${level} tests?\\b`, "i").test(line)));
     const level = tests.some((one) => one === "system" || one === "release") ? "system" : tests.includes("component") ? "subsystem" : tests.includes("unit") ? "module" : null;
     const refuse = (what, fix) => refusals.push(finding({ artifact: String(entry.title), line: 1, kind: "error", rule: BACKLOG_RULE, what, fix }));
     if (level === null) refuse("its acceptance names no tests of a level", "name unit, component, system or release tests in the acceptance criteria");
     const modules = asList(entry.modules);
-    const followedAlike = modules.map(followed).reduce((common, each) => common.filter((one) => each.includes(one)), modules.length ? followed(modules[0]) : []);
+    const followedAlike = followedAlikeBy(modules);
     // Where the modules follow more than one decision alike — a subsystem's and a technology decision, say —, the subsystem is the one that designs exactly the item's modules (UC-032 3: "for an
     // integration, the subsystem's modules").
     const exactly = followedAlike.filter((id) => sameSet(designedBy(id), modules));
