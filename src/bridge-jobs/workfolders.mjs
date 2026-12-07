@@ -14,10 +14,16 @@
 // and, with the token, reaches the server's API for pull or merge requests; the default branch it reports is the one the clone's origin names.
 
 import { execFile } from "node:child_process";
-import { appendFile, chmod, mkdir, rm, stat, writeFile } from "node:fs/promises";
+import { appendFile, chmod, mkdir, rm as nodeRm, stat, writeFile } from "node:fs/promises";
+import { createRequire } from "node:module";
 import { join } from "node:path";
 import { connect, parseAddress } from "../repository-hosts/index.mjs";
 import { tokenOf, userOf } from "./tokens.mjs";
+
+// The removal of a tree. In Electron, which runs the Bridge, node:fs reads an `.asar` file as a folder, so a checkout holding a
+// built app (…/Resources/app.asar) is never emptied and its removal fails with ENOTEMPTY; Electron's `original-fs` is node:fs
+// without that, and plain node has none of it.
+const rm = process.versions.electron ? createRequire(import.meta.url)("original-fs").promises.rm : nodeRm;
 
 const TIMEOUT_MS = 120_000;
 
