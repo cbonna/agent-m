@@ -12,7 +12,7 @@ import test from "node:test";
 import { agentDriver } from "../src/agent-processes/index.mjs";
 
 const node = process.execPath;
-// Claude Code's `claude -p --output-format json` prints one line of this shape; the values are synthetic.
+// Claude Code's `claude -p --output-format json --permission-mode auto` prints one line of this shape; the values are synthetic.
 const RESULT_FILE = new URL("./fixtures/agent-processes/claude-result.json", import.meta.url);
 const RESULT_LINE = readFileSync(RESULT_FILE, "utf8");
 const PARTICIPANT = {
@@ -62,13 +62,13 @@ async function sent(line) {
 // guards: NO COST IS GUESSED; A RUN HAS LIMITS FIXED AT ITS START; A LOCAL AGENT USES THE PERSON'S OWN LOGIN
 // given: a fixture `claude` alone on the PATH that reads its task on standard input and prints Claude Code's one JSON result line: `result` "Blue", `usage.input_tokens` 17, `usage.output_tokens` 9, cache tokens and `total_cost_usd` 0.0421.
 // input: agentDriver(the logged-in claude Agent, no key variable, no endpoint).send(a DriverInput in the fixture folder).
-// expect: the arguments are `-p --output-format json`, the prompt arrives on standard input, the line is streamed, and send returns text "Blue" with usage { inputTokens: 17, outputTokens: 9, minutes: null, cost: null }; counter-proof: with the claude row before ITM-1239 the usage is null.
+// expect: the arguments are `-p --output-format json --permission-mode auto`, the prompt arrives on standard input, the line is streamed, and send returns text "Blue" with usage { inputTokens: 17, outputTokens: 9, minutes: null, cost: null }; counter-proof: with the claude row before ITM-1239 the usage is null.
 test("TST-1239001: Claude Code's JSON result gives the driver its answer and the tokens it reported", async () => {
   const { result, call, output, folder } = await sent(RESULT_LINE);
   assert.deepEqual(result.usage, { inputTokens: 17, outputTokens: 9, minutes: null, cost: null },
     "the tokens Claude Code reported reach the job; its cost stays unknown");
   assert.equal(result.text, "Blue");
-  assert.deepEqual(call, { argv: ["-p", "--output-format", "json", "--model", "fixture-model"], stdin: INPUT.prompt, cwd: folder });
+  assert.deepEqual(call, { argv: ["-p", "--output-format", "json", "--permission-mode", "auto", "--model", "fixture-model"], stdin: INPUT.prompt, cwd: folder });
   assert.equal(output, RESULT_LINE, "the agent's output is streamed as it printed it");
 });
 

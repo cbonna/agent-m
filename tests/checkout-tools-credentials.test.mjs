@@ -335,7 +335,7 @@ test("TST-1243007: a coding agent's CLI reaches its provider through the key hol
   const [claude, codex, unheld, ...rest] = notes();
   assert.equal(rest.length, 0, "opencode was not started");
   assert.equal(claude.name, "claude");
-  assert.deepEqual(claude.args, ["-p", "--output-format", "json", "--model", PARTICIPANT.model], "the task's arguments, then the participant's model");
+  assert.deepEqual(claude.args, ["-p", "--output-format", "json", "--permission-mode", "auto", "--model", PARTICIPANT.model], "the task's arguments, then the participant's model");
   assert.equal(claude.env.ANTHROPIC_BASE_URL, holder.address);
   assert.equal(claude.env.ANTHROPIC_API_KEY, PLACEHOLDER);
   assert.equal(claude.holdsKey, false, "no variable of the CLI holds the key");
