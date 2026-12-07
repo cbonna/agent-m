@@ -76,7 +76,7 @@ const SETTINGS = { "bridge:lab-pc": bridgeSetting() };
 const bridgeAnswers = bridgeAnswer([agent("claude", [["model-a"]])]);
 
 // A host of this file's own: the part of MOD-repository-hosts' interface the route uses, keeping every commit it is asked for; `refuse` makes the commit fail.
-function hostOf(files, commits, refuse = null) {
+function hostOf(files, commits, refuse = null, refusals = Infinity) {
   let head = 0;
   const tree = new Map(Object.entries(files));
   const snapshot = () => ({ repository: { server: "github", path: "acme/product", web: ADDRESS }, ref: "main", commit: String(head).padStart(40, "c"), paths: [...tree.keys()], blob: (path) => (tree.has(path) ? blobOf(tree.get(path)) : null),
@@ -87,7 +87,7 @@ function hostOf(files, commits, refuse = null) {
     async readSnapshot() { return snapshot(); },
     async listPullRequests() { return []; },
     async commitFiles(change) {
-      if (refuse) throw refuse;
+      if (refuse && refusals > 0) { refusals -= 1; throw refuse; }
       commits.push(structuredClone(change));
       head += 1;
       for (const file of change.files) tree.set(file.path, file.text);
@@ -97,9 +97,9 @@ function hostOf(files, commits, refuse = null) {
 }
 
 // Render the route, press Start jobs as a person, and give back what the page said and what was committed; the Bridge, which answered when the page was drawn, answers nothing to the hand-over.
-async function started({ refuse = null } = {}) {
+async function started({ refuse = null, refusals = Infinity, clicks = 1 } = {}) {
   const commits = [];
-  const host = hostOf(FILES, commits, refuse);
+  const host = hostOf(FILES, commits, refuse, refusals);
   const instanceHost = hostOf({ "docs/participants.md": REGISTER, "SPEC.md": "# Instance\n", "docs/process-models/fixture.md": FILES["docs/process-models/fixture.md"] }, []);
   const store = storeWith(SETTINGS);
   const context = { page: "review", instance: { repository: "acme/agent-m", host: instanceHost }, product: { address: ADDRESS, kind: "github", host, tokenStored: true }, store, go() {} };
@@ -114,8 +114,11 @@ async function started({ refuse = null } = {}) {
   };
   try {
     await route.render(target, context, {});
-    found(target, "[data-start-jobs]")[0].dispatchEvent(trusted());
-    for (let turn = 0; turn < 400 && text(found(target, "[data-start-result]")[0]) === ""; turn += 1) await new Promise((resolve) => setImmediate(resolve));
+    for (let click = 0; click < clicks; click += 1) {
+      const before = text(found(target, "[data-start-result]")[0]);
+      found(target, "[data-start-jobs]")[0].dispatchEvent(trusted());
+      for (let turn = 0; turn < 400 && text(found(target, "[data-start-result]")[0]) === before; turn += 1) await new Promise((resolve) => setImmediate(resolve));
+    }
     return { target, commits, result: found(target, "[data-start-result]")[0] };
   } finally { globalThis.fetch = fetched; }
 }
@@ -164,4 +167,33 @@ test("TST-1410003: a start the server refused before anything was committed stil
   assert.equal(records(commits).length, 0, "nothing is committed");
   assert.match(text(result), /ITM-005: The branch moved; nothing was started for it\./);
   assert.equal(found(result, "[data-job-page]").length, 0, "no job, no link");
+});
+
+// TST-1410004 · level: unit · module: MOD-implementation-pages
+// guards: UC-034; A JOB IS RECORDED IN ITS PRODUCT REPOSITORY
+// given: the product of TST-1410001, in which the server refuses the first commit of the start record because the branch moved (a Bridge recorded a job of its own in between), and takes the next
+// input: a click of a person on Start jobs
+// expect: the page reads the branch again and commits the start record once: one start record, and the result names ITM-005 and its job and does not say that nothing was started
+// Planted fault: giving up on the first Moved, as before, commits nothing and says "nothing was started for it".
+test("TST-1410004: a start whose branch moved since it was read is committed on the branch read again", async () => {
+  const { commits, result } = await started({ refuse: Object.assign(new Error("main has moved on"), { name: "Moved" }), refusals: 1 });
+  assert.equal(records(commits).length, 1, "the start record is committed once");
+  const said = text(result);
+  assert.ok(said.includes(idOf(records(commits)[0])), said);
+  assert.doesNotMatch(said, /nothing was started/i);
+});
+
+// TST-1410005 · level: unit · module: MOD-implementation-pages
+// guards: UC-034; A JOB IS RECORDED IN ITS PRODUCT REPOSITORY
+// given: the product of TST-1410001, ITM-005 ready and ticked
+// input: two clicks of a person on Start jobs, the second after the first has said what it started
+// expect: one start record only; after the first click ITM-005's box is no longer ticked and cannot be ticked, and the second click says that no startable item is ticked
+// Planted fault: leaving the box ticked, as before, queues a second job of ITM-005 on the second click.
+test("TST-1410005: an item whose job was queued is not started again by a second click", async () => {
+  const { target, commits, result } = await started({ clicks: 2 });
+  assert.equal(records(commits).length, 1, "one job of ITM-005");
+  const box = found(target, '[data-start-item="ITM-005"]')[0];
+  assert.notEqual(box.checked, true);
+  assert.notEqual(box.getAttribute("disabled"), null);
+  assert.match(text(result), /No startable item is ticked/);
 });

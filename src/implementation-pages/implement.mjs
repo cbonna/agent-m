@@ -127,9 +127,7 @@ async function startJob(m, { definition, worksOn, participant, params, limit = n
     const record = { id, kind: definition.name, worksOn, participant: participant.name, model: participant.model, route: recordRoute(offer.route, participant), ...(participant.route ? { declares: { context: participant.context ?? null, capabilities: participant.capabilities ?? [] } } : {}), run: null, retries: null, startedBy: personOf(m.context), start: new Date(),
       agentM: agentMOf(m.instanceSnapshot), inputs: prepared.parts.map((part) => part.name), limit: limit ?? prepared.limit,
       destinations: prepared.destinations.map((each) => ({ participant: each.participant.name, place: each.place, parts: each.parts })), params };
-    const defaultBranch = (await m.context.product.host.repositoryInfo()).defaultBranch;
-    const head = (await m.context.product.host.readSnapshot(defaultBranch)).commit;
-    const queued = await queueJob(m.context.product.host, record, offer.route, head, bridge);
+    const queued = await queueOnDefaultBranch(m.context.product.host, record, offer.route, bridge);
     return { id, path: queued.path, route: recordRoute(offer.route, participant) };
   } catch (failure) {
     throw Object.assign(failure, { job });
@@ -249,6 +247,17 @@ async function drawPlan(target, context, facts, ctx, participants, workflow, m) 
 }
 
 // A box is ticked by its property; a document that does not keep the property is read by the attribute the page wrote.
+// A job's start record queued with queueJob on the product's default branch, read at the call. A Bridge records its own jobs on the same branch: where the branch moved since it was read
+// (Moved, before anything was committed), it is read again and the record committed on it, up to MOVED_TRIES times; any other failure, and the last Moved, is thrown as queueJob throws it.
+const MOVED_TRIES = 3;
+async function queueOnDefaultBranch(host, record, route, bridge, tries = MOVED_TRIES) {
+  const defaultBranch = (await host.repositoryInfo()).defaultBranch;
+  const head = (await host.readSnapshot(defaultBranch)).commit;
+  try { return await queueJob(host, record, route, head, bridge); } catch (failure) {
+    if (failure?.name === "Moved" && !failure.queued && tries > 1) return queueOnDefaultBranch(host, record, route, bridge, tries - 1);
+    throw failure;
+  }
+}
 const isTicked = (box) => box !== null && box !== undefined && (box.checked === undefined ? box.getAttribute("checked") !== null : box.checked === true);
 
 // What starting jobs needs of the page: its context and facts, the participants, what the product allows of a route, and the job identifiers taken.
@@ -471,6 +480,14 @@ async function draw(target, context, params) {
     const out = target.querySelector("[data-start-result]");
     const chosen = rows.filter((row) => row.verdict.startable && row.holders.length && isTicked(target.querySelector(`[data-start-item="${row.id}"]`)));
     if (chosen.length === 0) { out.innerHTML = `<p class="warn">No startable item is ticked: nothing starts.</p>`; return; }
+    // An item whose job is queued is no longer ticked and cannot be ticked: a second click starts no second job of it.
+    const doneWith = (id) => {
+      const box = target.querySelector(`[data-start-item="${id}"]`);
+      if (!box) return;
+      box.checked = false;
+      box.removeAttribute("checked");
+      box.setAttribute("disabled", "");
+    };
     const lines = [];
     for (const row of chosen) {
       const participant = row.holders.find((each) => each.name === choice(row.id)) ?? row.holders[0];
@@ -485,11 +502,11 @@ async function draw(target, context, params) {
         const record = { id, kind: "implement", worksOn: [row.id], participant: participant.name, model: participant.model, route: recordRoute(offer.route, participant), ...(participant.route ? { declares: { context: participant.context ?? null, capabilities: participant.capabilities ?? [] } } : {}), run: null, retries: null, startedBy: personOf(context), start: now(),
           agentM: { version: instanceSnapshot.commit ?? "unknown", commit: instanceSnapshot.commit ?? "unknown" }, inputs: prepared.parts.map((part) => part.name), limit: prepared.limit,
           destinations: prepared.destinations.map((each) => ({ participant: each.participant.name, place: each.place, parts: each.parts })), params: { items: [row.id], merges: merges(row.id) } };
-        const defaultBranch = (await product.host.repositoryInfo()).defaultBranch;
-        const head = (await product.host.readSnapshot(defaultBranch)).commit;
-        const queued = await queueJob(product.host, record, offer.route, head, bridgesOf([participant], context.store)[offer.route.bridge]);
+        const queued = await queueOnDefaultBranch(product.host, record, offer.route, bridgesOf([participant], context.store)[offer.route.bridge]);
+        doneWith(row.id);
         lines.push(`<li>${h(row.id)}: job ${h(id)} (<code>${h(queued.path)}</code>) is queued on the route ${h(recordRoute(offer.route, participant))}.</li>`);
       } catch (failure) {
+        if (failure?.queued) doneWith(row.id);
         const said = failure?.name === "WorkflowMissing" ? `the job workflow is missing (${(failure.files ?? []).join(", ")})` : failure?.message ?? failure;
         // UC-034 4a: a start record committed before the route failed (queueOnBridge's `failure.queued`) is a job that stays queued; the route that did not answer is named, and the job's page (UC-036) cancels or reassigns it.
         lines.push(failure?.queued
