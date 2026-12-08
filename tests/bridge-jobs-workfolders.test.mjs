@@ -18,9 +18,13 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { createRequire } from "node:module";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import test from "node:test";
 import { cloneOrFetch, foldersOf, instanceClone } from "../src/bridge-jobs/workfolders.mjs";
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 
 process.env.GIT_CONFIG_GLOBAL = "/dev/null";
 process.env.GIT_CONFIG_SYSTEM = "/dev/null";
@@ -150,4 +154,47 @@ test("TST-5401003: Agent M's CLAUDE.md only imports its AGENTS.md", () => {
   assert.equal(readFileSync(new URL("CLAUDE.md", root), "utf8"), "@AGENTS.md\n");
   assert.equal(existsSync(new URL("AGENTS.md", root)), true);
   assert.match(readFileSync(new URL("AGENTS.md", root), "utf8"), /^# AGENTS\.md/, "counter-proof: the guidance itself is in AGENTS.md");
+});
+
+// The Electron that runs the Bridge and the asar packer, from src/bridge-build's dependencies (or AGENT_M_ELECTRON), else null: they are installed with the Bridge's build.
+function electronTools() {
+  try {
+    const from = createRequire(join(ROOT, "src", "bridge-build", "package.json"));
+    return { electron: process.env.AGENT_M_ELECTRON || from("electron"), asar: from("@electron/asar") };
+  } catch { return null; }
+}
+
+// TST-5401010 · level: component · module: MOD-bridge-jobs
+// guards: UC-049
+// given: a job's checkout that holds a built app, dist/x.app/Contents/Resources/app.asar, a real asar archive; the Electron that runs the Bridge, run as node
+// input: removeClone(checkout) in that Electron; as a counter-proof, node:fs's rm of a second such checkout in the same Electron
+// expect: removeClone leaves no checkout; node:fs's rm fails with ENOTEMPTY on …/Contents/Resources and leaves it, as the Bridge's removal did before (Electron reads an .asar file as a folder)
+test("TST-5401010: the Bridge removes a job's checkout that holds a built app's asar archive", async (t) => {
+  const tools = electronTools();
+  if (!tools) { t.skip("Electron is not installed: run npm ci in src/bridge-build"); return; }
+  const root = world(t);
+  const source = join(root, "source");
+  mkdirSync(source);
+  writeFileSync(join(source, "main.js"), "// the app\n");
+  const checkout = (name) => {
+    const resources = join(root, name, "dist", "x.app", "Contents", "Resources");
+    mkdirSync(resources, { recursive: true });
+    return { folder: join(root, name), archive: join(resources, "app.asar") };
+  };
+  const ours = checkout("products-widget-JOB-1"), theirs = checkout("products-widget-JOB-2");
+  await tools.asar.createPackage(source, ours.archive);
+  await tools.asar.createPackage(source, theirs.archive);
+  const module = join(ROOT, "src", "bridge-jobs", "workfolders.mjs");
+  const script = join(root, "remove.mjs");
+  writeFileSync(script, [
+    `import { removeClone } from ${JSON.stringify(module)};`,
+    `import { rm } from "node:fs/promises";`,
+    `await removeClone(${JSON.stringify(ours.folder)});`,
+    `try { await rm(${JSON.stringify(theirs.folder)}, { recursive: true, force: true }); console.log("node:fs removed"); } catch (error) { console.log(error.code); }`,
+  ].join("\n"));
+  const run = spawnSync(tools.electron, [script], { env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" }, encoding: "utf8" });
+  assert.equal(run.status, 0, run.stderr);
+  assert.equal(existsSync(ours.folder), false, "failure node: removeClone left the checkout");
+  assert.equal(run.stdout.trim(), "ENOTEMPTY", "counter-proof: node:fs's rm in Electron fails on the archive");
+  assert.equal(existsSync(join(theirs.folder, "dist", "x.app", "Contents", "Resources")), true);
 });
