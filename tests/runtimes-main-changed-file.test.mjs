@@ -47,6 +47,17 @@ test("jobWorkflowFiles on GitHub — the main-changed file at the instance commi
   assert.deepEqual(keyLines(planted), ["      CLAUDE_KEY: ${{ secrets.CLAUDE_KEY }}"], "counter-proof: a file that names a key fails");
 });
 
+// TST-1261104 · level: unit · module: MOD-runtimes
+// guards: UC-020; THE TRACEABILITY MATRIX IS DERIVED
+// given: the instance alice/agent-m at COMMIT; a private product, where the workflow's own token reads only what its `permissions:` name
+// input: jobWorkflowFiles("github", …)
+// expect: the main-changed file's `permissions:` are `contents: write`, `pull-requests: read` and `actions: read`, so that the overview's reads of the pull requests and of the CI runs are not refused with 403
+test("jobWorkflowFiles on GitHub — the main-changed file may read the pull requests and CI runs the overview reads", () => {
+  const block = /\npermissions:\n((?: {2}\S.*\n)+)/.exec(mainChanged("github").text)?.[1];
+  assert.ok(block, "failure node: the file has a permissions block");
+  assert.deepEqual(block.trim().split("\n").map((line) => line.trim()).sort(), ["actions: read", "contents: write", "pull-requests: read"]);
+});
+
 // TST-1261102 · level: unit · module: MOD-runtimes
 // guards: UC-020; THE TRACEABILITY MATRIX IS DERIVED; NO SECRET IN THE REPOSITORY
 // given: the same instance, secrets and runner

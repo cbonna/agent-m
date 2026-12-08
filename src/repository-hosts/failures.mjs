@@ -105,6 +105,21 @@ function usedUpLimit(answer, server, authenticated, search) {
 //         repository with 404; a read's is NotFound, and so is a search's 422, which is GitHub's answer to a repository it does
 //         not hold or the client may not see.
 //   Any other — the server did not serve the request: Unreachable, with its status.
+// The permission a refused GitHub request needed, as GitHub names it in the header `X-Accepted-GitHub-Permissions` of its
+// answer ("Troubleshooting the REST API": a list of permission sets separated by `;`, any one of which is enough, each a list of
+// `<permission>=<access>` separated by `,`) -> the names the token page shows, the sets joined by " or "; null without the header.
+const PERMISSION_NAMES = { contents: "Contents", issues: "Issues", pull_requests: "Pull requests", actions: "Actions", workflows: "Workflows",
+  secrets: "Secrets", metadata: "Metadata", checks: "Checks", statuses: "Commit statuses", administration: "Administration" };
+function acceptedPermissions(answer) {
+  const header = answer.headers?.get?.("x-accepted-github-permissions");
+  if (!header) return null;
+  const sets = header.split(";").map((set) => set.split(",").map((each) => each.trim()).filter(Boolean).map((each) => {
+    const [name, access] = each.split("=");
+    return `${PERMISSION_NAMES[name] ?? name}${access ? ` (${access})` : ""}`;
+  }).join(" and ")).filter(Boolean);
+  return sets.length ? sets.join(" or ") : null;
+}
+
 export async function refusal(answer, context) {
   const { server, host, web, authenticated, tokenName, renewal, permission, write, what, search } = context;
   if (answer.status === 401) {
@@ -120,10 +135,11 @@ export async function refusal(answer, context) {
       (limit.resetsAt ? `; it resets at ${limit.resetsAt.toISOString()}.` : `; ${host} does not tell this page when it resets.`));
   }
   if (answer.status === 403 || (answer.status === 404 && write)) {
-    return new HostError("PermissionMissing", { permission, renewal }, authenticated
-      ? `Your ${tokenName} may not ${write ? "write to" : "read"} ${web}: it lacks ${permission}. Add the repository and the permission ` +
+    const needed = server === "github" ? acceptedPermissions(answer) ?? permission : permission;
+    return new HostError("PermissionMissing", { permission: needed, renewal }, authenticated
+      ? `Your ${tokenName} may not ${write ? "write to" : "read"} ${web}: it lacks ${needed}. Add the repository and the permission ` +
         `to the token on ${renewal}.`
-      : `${web} needs a token with ${permission} to be ${write ? "written" : "read"}.`);
+      : `${web} needs a token with ${needed} to be ${write ? "written" : "read"}.`);
   }
   if (answer.status === 404 || (search && answer.status === 422)) {
     return new HostError("NotFound", { what }, `${what} was not found` +

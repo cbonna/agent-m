@@ -357,6 +357,23 @@ test("pullRequestFacts fails whole when one of its parts is refused, and a missi
   assert.match(missing.what, /7/);
 });
 
+// TST-1472590 · level: unit · module: MOD-repository-hosts
+// guards: A REMOTE INTERFACE NAMES HOW IT FAILS
+// given: a GitHub server that serves pull request 7 but refuses the check runs of its second commit with 403 and the header `X-Accepted-GitHub-Permissions: checks=read`, and once without that header
+// input: pullRequestFacts(7)
+// expect: PermissionMissing whose permission and message name "Checks (read)", the permission GitHub said it needs; without the header, the permission the call names, "Contents"
+test("a refusal names the permission GitHub says the request needs", async () => {
+  const base = github();
+  const host = connect(GITHUB, { token: GH_TOKEN });
+  const refused = async (headers) => failure(serving((r) => (r.path === `${GH}/commits/${C2}/check-runs` ? json(403, { message: "Resource not accessible by personal access token" }, headers) : base(r)), () => host.pullRequestFacts(7)));
+  const named = await refused({ "x-accepted-github-permissions": "checks=read" });
+  assert.equal(named.name, "PermissionMissing");
+  assert.equal(named.permission, "Checks (read)");
+  assert.match(named.message, /it lacks Checks \(read\)\./);
+  const unnamed = await refused({});
+  assert.equal(unnamed.permission, "Contents", "known positive: without the header the call's own permission");
+});
+
 // TST-472562 · level: unit · module: MOD-repository-hosts
 // guards: A TOKEN GOES ONLY TO THE SERVER THAT ISSUED IT; A REMOTE INTERFACE NAMES HOW IT FAILS
 // given: a host with no token for a public GitHub repository; a host through a clone with no token; a host through a clone with a token; bad numbers and a read of a side that is none
