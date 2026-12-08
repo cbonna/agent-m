@@ -244,10 +244,13 @@ function createWatcher(config) {
     const instanceHost = await hostOf(instance, instanceFolder);
     const instanceCommit = (await defaultHead(instanceFolder)).commit;
     const host = await hostOf(product, productFolder);
-    // The facts are read through the clone alone: the sprints and the job records need no pull request (productFacts takes a refusal as `unknown`). They are read at the head the clone fetched
-    // (`productHead`), not at the clone's own branch, which stands where the clone was made: the records this Bridge has queued, taken and ended since are on the origin only.
+    // The facts are read through the clone, at the head the clone fetched (`productHead`), not at the clone's own branch, which stands where the clone was made: the records this Bridge has
+    // queued, taken and ended since are on the origin only. The pull requests are read from the server with the product's token: an item is done by its merged pull request, so a sprint
+    // without a time box is due only once they are read. Where they cannot be read, they are `unknown` (productFacts), and such a sprint waits for the Product Owner's end.
     const clone = { ...host, repositoryInfo: async () => ({ ...(await host.repositoryInfo()), defaultBranch: productHead.commit }),
-      listPullRequests: async () => { throw Object.assign(new Error("pull requests are not read here"), { name: "NotSupported" }); } };
+      listPullRequests: async (...filter) => {
+        try { return await host.listPullRequests(...filter); } catch (error) { throw Object.assign(new Error(`the pull requests cannot be read: ${error?.message ?? error}`), { name: "NotSupported" }); }
+      } };
     const now = new Date();
     const facts = await productFacts(clone, await instanceHost.readSnapshot(instanceCommit), (commit) => instanceHost.readSnapshot(commit), now, { scope: "work" });
     const due = sprintsToClose(Array.isArray(facts.sprints) ? facts.sprints : [], Array.isArray(facts.plan?.states) ? facts.plan.states : [], now.toISOString().slice(0, 10));

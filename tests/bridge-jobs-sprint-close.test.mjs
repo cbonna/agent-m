@@ -247,3 +247,46 @@ test("a close already queued for the sprint is run, and the Bridge queues no sec
     assert.equal(runs(w).length, 1);
   }, { productFiles: files({ "01": { end: PAST, closer: "drafter" } }) });
 });
+
+// TST-1033004 · level: unit · module: MOD-bridge-jobs
+// guards: A SPRINT CLOSED BY AN AGENT STARTS BY ITSELF; UC-041
+// given: a served product whose sprint team1/01 has no time box, selects ITM-0001 alone and is closed by `drafter`, and whose token the Bridge keeps; GitHub's API (a fake of fetch) lists a merged pull request titled "ITM-0001: the item", and, as the counter-proof, lists none
+// input: startWatching with an interval of 100 ms; wait for the close to end, or several intervals
+// expect: with the merged pull request, ITM-0001 is done, the sprint is due and one close-sprint record for team1/01 ends; with none listed, no close is queued
+test("a sprint without a time box whose every selected item is merged is closed by its agent", async () => {
+  const merged = { number: 3, title: "ITM-0001: the item", body: "", state: "closed", draft: false, html_url: "https://github.com/acme/product-a/pull/3", created_at: "2026-10-10T09:00:00Z",
+    merged_at: "2026-10-10T10:00:00Z", closed_at: "2026-10-10T10:00:00Z", merge_commit_sha: "c".repeat(40), head: { ref: "JOB-20261010-0900-aaaa", sha: "a".repeat(40) }, base: { ref: "main", sha: "b".repeat(40) } };
+  const serving = async (pulls, body) => {
+    const prior = globalThis.fetch;
+    globalThis.fetch = async (address, init) => {
+      const url = new URL(String(address));
+      if (url.origin === "https://api.github.com" && url.pathname === "/repos/acme/product-a/pulls") {
+        return new Response(JSON.stringify(Number(url.searchParams.get("page") ?? "1") === 1 ? pulls : []), { status: 200, headers: { "content-type": "application/json" } });
+      }
+      return prior(address, init);
+    };
+    try { return await body(); } finally { globalThis.fetch = prior; }
+  };
+  const productFiles = files({ "01": { end: "", closer: "drafter" } });
+  // The product's token, as the paired browser hands it: the pull requests are read from the server with it.
+  const withToken = async (w) => {
+    const data = join(w.root, "bridge-data");
+    await bridgeJobs.keepRepositoryTokens(data, [{ repository: PRODUCT_A, token: "github_pat_FIXTURE0123456789" }]);
+    bridgeJobs.useRepositoryTokens(data);
+  };
+
+  await serving([], () => world(async (w) => {
+    await withToken(w);
+    watch(w, [{ name: "opencode", folder: w.folder("agent-work"), ...DECLARED }]);
+    await quiet();
+    assert.equal(closeRecords(w).length, 0, "counter-proof: with no merged pull request, ITM-0001 is not done and the sprint not due");
+  }, { productFiles }));
+
+  await serving([merged], () => world(async (w) => {
+    await withToken(w);
+    watch(w, [{ name: "opencode", folder: w.folder("agent-work"), ...DECLARED }]);
+    const [record] = await w.until(() => { const found = closeRecords(w); return found.length && /^## End$/m.test(found[0].text) ? found : null; }, "the close to end");
+    assert.match(record.text, /"sprint":\s*"team1\/01"/);
+    assert.match(record.text, /^state: done$/m);
+  }, { productFiles }));
+});
