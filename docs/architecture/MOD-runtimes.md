@@ -325,6 +325,10 @@ pins — the commit the run's checkout of the instance is at —, not the commit
   appended then. A job no runtime has taken — one still queued, or a run, which no runtime runs — is ended at once. A cancelled job writes nothing more (`A CANCELLED JOB WRITES NOTHING MORE`); a commit the job still
   makes after the cancel is reported by `liveState` as written after the cancel. Errors: those of the host's
   `commitFiles` — `Moved` when the record changed meanwhile, in which case the caller reads the record again.
+- `pullRequestBase(snapshot: Snapshot, work: string[], defaultBranch: string) -> Promise<string>` — the branch the pull
+  request of a job that works on `work` goes into, as the writer `branch-and-pull-request` opens it: MOD-work-plans'
+  `targetBranch` of its first step or item over what `snapshot` holds, `defaultBranch` without one. For a session that
+  opens its pull request itself (MOD-bridge-jobs). Reads the snapshot only.
 - `jobTrail(record: JobRecord, product: { host: Host }) -> Promise<{ branch: string, commits: HistoryEntry[], pullRequest:
   PullRequest | null, runs: CiRun[] }>` — what a job left in its product: the commits of the branch named after the job
   (`readHistory`, `changes: false`), the pull request of that branch (`listPullRequests`), and the CI runs of its commits

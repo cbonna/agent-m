@@ -189,8 +189,10 @@ model endpoint on CI. It names the file, says that the session's git uses the to
 needs the token — the server's command-line client opening a pull request, reading CI, merging — is given it as
 `"$(cat <file>)"`, and that the session uses the token without reading the file: it never prints, shows or copies the
 token. For a job whose kind's writer is `branch-and-pull-request` (MOD-runtimes), the kinds that deliver a branch,
-`branch.md`, filled in with the job's branch — named by the job's identifier — and who merges, follows: the session
-pushes that branch, opens its pull request, follows its CI and, where it merges, merges once the check `agent-m done`
+`branch.md`, filled in with the job's branch — named by the job's identifier —, the branch its pull request goes into —
+MOD-runtimes' `pullRequestBase`: the branch of the sprint or phase of the item or step it works on, else the default
+branch — and who merges, follows: the session pushes that branch, opens its pull request into that branch, follows its
+CI and, where it merges, merges once the check `agent-m done`
 of the product's CI (MOD-test-schedule) has succeeded on the pull request's head (`A PULL REQUEST IS MERGED ONLY WHEN THE
 DEFINITION OF DONE HOLDS`); where the job's `## Parameters` say `merges: person`, a person merges. The Bridge relays
 nothing between the session and the server, and runs git in the checkout only before the session starts.

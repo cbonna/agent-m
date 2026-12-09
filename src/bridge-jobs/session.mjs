@@ -30,13 +30,14 @@ export async function startSession({ folder, instance, commit = null, product, i
 }
 
 /**
- * toldOf({ file, address, branch?, merges? }) -> Promise<string> — what a session's input is told of its checkout, after the input it is given: token.md
- * filled in with the file and the product's address, where a file is left; for a job whose kind delivers a branch, branch.md filled in with its branch and who
+ * toldOf({ file, address, branch?, base?, merges? }) -> Promise<string> — what a session's input is told of its checkout, after the input it is given: token.md
+ * filled in with the file and the product's address, where a file is left; for a job whose kind delivers a branch, branch.md filled in with its branch, the branch its
+ * pull request goes into (`base`, the default branch where none is given) and who
  * merges — `you`, or `a person` where the job's parameters say `merges: person`. "" where neither applies.
  */
-export async function toldOf({ file, address, branch = null, merges = null }) {
+export async function toldOf({ file, address, branch = null, base = "main", merges = null }) {
   const parts = [];
   if (file) parts.push((await readFile(TOKEN, "utf8")).replace(/\{\{file\}\}/g, file).replace(/\{\{address\}\}/g, address).trimEnd());
-  if (branch) parts.push((await readFile(BRANCH, "utf8")).replace(/\{\{branch\}\}/g, branch).replace(/\{\{merges\}\}/g, merges === "person" ? "a person" : "you").trimEnd());
+  if (branch) parts.push((await readFile(BRANCH, "utf8")).replace(/\{\{branch\}\}/g, branch).replace(/\{\{base\}\}/g, base).replace(/\{\{merges\}\}/g, merges === "person" ? "a person" : "you").trimEnd());
   return parts.join("\n\n");
 }
