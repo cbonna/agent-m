@@ -34,6 +34,7 @@ import { writtenAfterCancel } from "./trail.mjs";
 export { handOverJob } from "./hand-over.mjs";
 import { planWorksOn } from "./hand-over.mjs";
 import { branchAndPullRequest } from "./pull-request.mjs";
+export { pullRequestBase } from "./pull-request.mjs";
 
 /** routeStrategies: MOD-job-runner's Partial<Strategies> with the check plan-works-on and the writer branch-and-pull-request. */
 export const routeStrategies = { checks: { "plan-works-on": planWorksOn }, writers: { "branch-and-pull-request": branchAndPullRequest } };

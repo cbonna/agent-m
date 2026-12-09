@@ -74,6 +74,15 @@ async function baseOf(snapshot, item, defaultBranch) {
   return targetBranch(item, { sprints, order, branches, defaultBranch });
 }
 
+/**
+ * pullRequestBase(snapshot, work: string[], defaultBranch: string) -> Promise<string> — the branch the pull request of a job that works on `work` goes into, as the writer
+ * opens it: targetBranch of its first step or item, over what `snapshot` holds; `defaultBranch` without a step or an item. For a session that opens its pull request
+ * itself (MOD-bridge-jobs' branch.md). Reads the snapshot only.
+ */
+export async function pullRequestBase(snapshot, work, defaultBranch) {
+  return baseOf(snapshot, named(work)[0], defaultBranch);
+}
+
 // The description of the pull request: the job, its kind, the day the job ran (the context's `now`, in UTC), the plan steps and backlog items it works on, their modules, the requirements and use cases they realise, the issues they come from and the requirements the new tests
 // guard, then the provenance lines.
 function describe(result, context, { modules, realises, issues }, tests) {

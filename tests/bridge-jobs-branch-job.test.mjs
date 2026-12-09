@@ -73,9 +73,9 @@ const PARTICIPANTS = "# Participants of this instance\n\n**REGISTER**\n\nThe par
 
 // TST-1112004 · level: component · module: MOD-bridge-jobs
 // guards: UC-011; AN IMPLEMENTATION JOB BEGINS WITH A FAILING TEST; A LOCAL AGENT USES THE PERSON'S OWN LOGIN; UC-034
-// given: a queued fix-bug job of the participant fixer on the route `bridge lab-pc agent opencode`; a product the Bridge holds no token for, which the computer's own git reaches; the fixture agent
+// given: a queued fix-bug job of the participant fixer, whose parameters name ITM-001, which the sprint team1/01 with the branch sprint/team1/01 selects on the route `bridge lab-pc agent opencode`; a product the Bridge holds no token for, which the computer's own git reaches; the fixture agent
 // input: startWatching; the test waits until the agent has pushed, checks the origin, then gives the origin's main a new commit and signals the agent
-// expect: while the agent still works, the origin holds the job's branch at the agent's commit, pushed by the agent to its origin, which is the product's address; the agent's own git fetch reads the origin's new commit; the prompt the agent was sent ends with branch.md filled in — its branch and who merges, `you` — and names no token file; the enclosure was prepared with the checkout alone writable and the instance's clone and the product's clone readable; the record ends done with the agent's commit among its results and no pull request; the checkout is removed; counter-proof: no outbox, no relay folder and no token file was made
+// expect: the prompt tells the session to open its pull request into sprint/team1/01, the branch of the sprint that selects the item the job works on; while the agent still works, the origin holds the job's branch at the agent's commit, pushed by the agent to its origin, which is the product's address; the agent's own git fetch reads the origin's new commit; the prompt the agent was sent ends with branch.md filled in — its branch and who merges, `you` — and names no token file; the enclosure was prepared with the checkout alone writable and the instance's clone and the product's clone readable; the record ends done with the agent's commit among its results and no pull request; the checkout is removed; counter-proof: no outbox, no relay folder and no token file was made
 test("TST-1112004: a job that delivers a branch is pushed, fetched and followed by its CLI session itself, from a checkout whose origin is the product", async (t) => {
   const root = realpathSync(mkdtempSync(join(tmpdir(), "agent-m-branch-job-")));
   const bin = join(root, "bin"), kept = join(root, "kept"), go = join(root, "go");
@@ -103,11 +103,14 @@ esac
 
   const instance = repository(root, "instance", { "docs/participants.md": PARTICIPANTS });
   const agentM = git(instance.seed, "rev-parse", "HEAD");
-  const product = repository(root, "widget", { "README.md": "widget\n", "src/export.mjs": "export const pages = 2;\n" });
+  // The sprint team1/01 selects ITM-001 and has a branch of its own, sprint/team1/01: the pull request of the job that works on ITM-001 goes there.
+  const SPRINT = ["---", "sprint: 1", "goal: Export whole", "start: 2026-11-16", "end:", "closer: alice", "branch: sprint/team1/01", "selection:", "  - ITM-001", "---",
+    "# team1 Sprint 01", ""].join("\n");
+  const product = repository(root, "widget", { "README.md": "widget\n", "src/export.mjs": "export const pages = 2;\n", "docs/backlog/sprints/team1/01.md": SPRINT });
   const { path, text } = startRecord({ id: ID, kind: "fix-bug", worksOn: ["THE EXPORT IS A PDF"], participant: "fixer", model: "example-model", route: "bridge lab-pc agent opencode",
     run: null, retries: null, declares: { context: 200000, capabilities: ["draft text", "read the repository", "write to the repository", "run code and tests"] },
     startedBy: "alice", start: new Date("2026-11-16T10:00:00Z"), agentM: { version: "2026.11.0", commit: agentM }, inputs: [], limit: 1,
-    destinations: [{ participant: "fixer", place: "this machine", parts: ["the issue"] }], params: { issue: 5 } });
+    destinations: [{ participant: "fixer", place: "this machine", parts: ["the issue"] }], params: { issue: 5, items: ["ITM-001"] } });
   push(product.seed, { [path]: text }, `queue ${ID}`);
   const pairs = [[INSTANCE, instance.origin], [PRODUCT, product.origin]];
   process.env.GIT_CONFIG_COUNT = String(pairs.length);
@@ -149,6 +152,8 @@ esac
   assert.equal(readFileSync(join(kept, "fetched"), "utf8").trim(), moved, "the agent's own git fetch reads the origin's new commit");
   const prompt = readFileSync(join(kept, "prompt"), "utf8").replace(/\s+/g, " ");
   for (const part of [`\`${ID}\``, "Who merges it: you."]) assert.ok(prompt.includes(part), `the prompt holds branch.md filled in: ${part}`);
+  assert.ok(prompt.includes("into `sprint/team1/01`"), "the session is told to open its pull request into the sprint's branch");
+  assert.equal(prompt.includes("into `main`"), false, "counter-proof: not into the default branch");
   assert.equal(prompt.includes(".agent-m-token"), false, "no token file is named where the Bridge holds no token");
   const prepared = asked.find((each) => each.call === "prepare" && each.at.writable.includes(working));
   assert.deepEqual(prepared.at, { writable: [working], readable: [folder, join(folder, "products", "widget")] });

@@ -13,7 +13,7 @@ import { appendToRecord, jobCost, newJobId, recordsNewestFirst, takeJob } from "
 import { failedBecause, prepareJob, runJob } from "../job-runner/index.mjs";
 import { participantSchema, participantsOf } from "../participant-list/index.mjs";
 import { productFacts } from "../progress-measures/index.mjs";
-import { queueJob } from "../runtimes/index.mjs";
+import { pullRequestBase, queueJob } from "../runtimes/index.mjs";
 import { sprintsToClose } from "../work-plans/index.mjs";
 import { cloneOrFetch, defaultHead, exclusively, foldersOf, hostOf, instanceClone, removeClone } from "./workfolders.mjs";
 import { startSession, toldOf } from "./session.mjs";
@@ -324,7 +324,10 @@ function createWatcher(config) {
         const installed = (await installedAgents({ enclosure, workdir: working })).find((each) => each.name === agent.name);
         const enclosed = agentDriver(installed, { workdir: working, cwd: agent.folder, keyVariable: null, enclosure, writable }, participant);
         // token.md and, for a kind that delivers a branch, branch.md, filled in, follow the prompt the driver sends, as the description of where the session works.
-        const told = await toldOf({ file: session.file, address: product, branch: context.kind.writer === BRANCH_WRITER ? record.id : null, merges: context.params?.merges ?? null });
+        // The branch its pull request goes into: the sprint's, the phase's or the default branch, as the writer would open it (MOD-runtimes' pullRequestBase).
+        const delivers = context.kind.writer === BRANCH_WRITER;
+        const base = delivers ? await pullRequestBase(head, [...(context.params?.steps ?? []), ...(context.params?.items ?? [])], (await defaultHead(folder)).branch) : null;
+        const told = await toldOf({ file: session.file, address: product, branch: delivers ? record.id : null, base: base ?? undefined, merges: context.params?.merges ?? null });
         const driver = { ...enclosed, send: (input, options) => enclosed.send(told ? { ...input, prompt: `${input.prompt}\n\n${told}` } : input, options) };
         const prepared = await prepareJob(record.kind, context, { drafter: participant, reviewers: [], limit: record.limit });
         result = await runJob(prepared, { drafter: driver, reviewers: [] }, { attended: false, context, signal: controller.signal, onOutput: (chunk) => appended(record.id, logged, chunk) });
