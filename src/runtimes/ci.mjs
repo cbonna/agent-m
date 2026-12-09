@@ -113,6 +113,15 @@ const templateAt = (name) => {
 const TEMPLATE_NAMES = ["github", "gitlab", "github-main-changed", "gitlab-main-changed"];
 const TEMPLATES = Object.fromEntries(await Promise.all(TEMPLATE_NAMES.map(async (name) => [name, await templateAt(name)])));
 const JOB_MARKER = /^# --- one job.*\n/m;
+
+// templatesBehind(snapshot, server) -> Promise<string[]> — the paths of the templates of `server` (its job workflow's and its main-changed file's) that the instance
+// at `snapshot` holds with another text than the one this module was loaded with: a page loaded before the instance's newest commit would pin that commit on files
+// built from its older templates. Empty where they agree, and a template the snapshot does not hold is none of them. Crosses the network through the snapshot.
+export async function templatesBehind(snapshot, server) {
+  const names = [server, `${server}-main-changed`];
+  const texts = await Promise.all(names.map((name) => snapshot.read(`src/runtimes/workflow/${name}.yml`)));
+  return names.filter((name, at) => typeof texts[at] === "string" && texts[at] !== TEMPLATES[name]).map((name) => `src/runtimes/workflow/${name}.yml`);
+}
 // GitHub's template then has, after its route's jobs, a line that begins `# --- the agent's job` and the lines of one agent's job, written once for each key and once for none.
 const AGENT_MARKER = /^# --- the agent's job.*\n/m;
 

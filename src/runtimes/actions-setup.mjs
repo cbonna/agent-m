@@ -7,7 +7,7 @@
 // Private to MOD-runtimes; index.mjs exports actionsSetup. It reads MOD-browser-store through its index.mjs, and the hosts it is handed.
 
 import { listSettings, readSetting } from "../browser-store/index.mjs";
-import { WORKFLOW_PATH, jobWorkflowFiles, pinnedInstance } from "./ci.mjs";
+import { RuntimeError, WORKFLOW_PATH, jobWorkflowFiles, pinnedInstance, templatesBehind } from "./ci.mjs";
 
 const TOKEN_SECRET = "AGENT_M_TOKEN";
 const PLAIN_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
@@ -46,7 +46,8 @@ function valueOf(store, tokenKey, name) {
  * `missing.secrets` names each secret `named` that ciSecretNames does not list, the token first, and `unknown` those for which this browser keeps no value; on GitLab both are empty.
  * `setUp`, called only on a person's click, commits every absent or outdated file in one commit on the default branch on the head that was read, as the person's commit, then stores
  * with setCiSecret each missing secret this browser keeps a value for; it returns the commit, null where no file was written, and the names stored, never a value. Crosses the
- * network; fails as readSnapshot and ciSecretNames fail, and setUp as commitFiles and setCiSecret fail; what it wrote before a failure stays written.
+ * network; fails as readSnapshot and ciSecretNames fail, and setUp as commitFiles and setCiSecret fail; what it wrote before a failure stays written. setUp writes no file and
+ * fails with PageBehind { commit, templates } where the instance's templates at that commit are not the ones the page was loaded with (templatesBehind).
  */
 export async function actionsSetup({ product, instance, store }) {
   const { defaultBranch: instanceBranch } = await instance.host.repositoryInfo();
@@ -80,6 +81,11 @@ export async function actionsSetup({ product, instance, store }) {
   async function setUp() {
     let commit = null;
     if (toWrite.length > 0) {
+      const behind = await templatesBehind(instanceSnapshot, server);
+      if (behind.length > 0) {
+        throw new RuntimeError("PageBehind", { commit: instanceSnapshot.commit, templates: behind },
+          `This page was loaded before Agent M's commit ${instanceSnapshot.commit.slice(0, 9)}, whose ${behind.join(" and ")} it does not hold: nothing was written. Reload the page and set up again.`);
+      }
       ({ commit } = await product.host.commitFiles({ branch: defaultBranch, expectedHead: snapshot.commit,
         files: toWrite.map(({ path, text }) => ({ path, text })), message: "Install Agent M job workflow" }));
     }

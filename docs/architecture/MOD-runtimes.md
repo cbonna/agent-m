@@ -384,7 +384,9 @@ pins — the commit the run's checkout of the instance is at —, not the commit
   the names stored. No value is returned, logged, shown or written to a file: a value leaves the browser only sealed in
   the request that stores it (`A TOKEN GOES ONLY TO THE SERVER THAT ISSUED IT`). Crosses the network; fails as
   `readSnapshot` and `ciSecretNames` fail, and `setUp` as `commitFiles` — `Moved` among them — and `setCiSecret` fail;
-  what it wrote before a failure stays written.
+  what it wrote before a failure stays written. Before it writes a file, `setUp` reads the templates of the job workflow
+  and of the main-changed file at `pins.instance`; where the instance holds one with another text than the page was
+  loaded with, it writes nothing and fails with `PageBehind { commit, templates }`, telling the person to reload the page.
 - `handOverJob(prepared: Prepared, route: Route, start: JobStart, host: Host, head: string, task: string, target: {
   endpoint: { kind: string, baseUrl: string, model: string } | null, bridge: Bridge | null, test?: true }) -> Promise<{
   path: string, commit: string }>` — queues one piece of work a conversation of the prompt bar handed over, as the result of the

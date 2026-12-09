@@ -17,6 +17,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { actionsSetup, jobWorkflowFiles } from "../src/runtimes/index.mjs";
 import { openStore, writeSetting } from "../src/browser-store/index.mjs";
+import { readFileSync } from "node:fs";
 
 class Storage {
   constructor() { this.values = new Map(); }
@@ -46,13 +47,22 @@ const address = (server) => (server === "github"
   ? { server: "github", origin: "https://github.com", path: "fixture/product", web: "https://github.com/fixture/product" }
   : { server: "gitlab", origin: "https://gitlab.example.test", path: "fixture/product", web: "https://gitlab.example.test/fixture/product" });
 
-const instanceHost = {
+// The instance at INSTANCE_COMMIT: the register of participants, and the job workflow's templates as this checkout holds them — the ones the module under test was loaded
+// with —, each but those `changed` names, which hold another text.
+const TEMPLATE = (name) => `src/runtimes/workflow/${name}.yml`;
+const instanceAt = (changed = []) => ({
   async repositoryInfo() { return { defaultBranch: "main", canWrite: false, visibility: "public" }; },
   async readSnapshot(ref) {
     return { repository: { server: "github", origin: "https://github.com", path: "fixture/instance", web: "https://github.com/fixture/instance" }, ref, commit: INSTANCE_COMMIT,
-      paths: ["docs/participants.md"], blob: () => "b".repeat(40), async read(path) { return path === "docs/participants.md" ? PARTICIPANTS : null; } };
+      paths: ["docs/participants.md"], blob: () => "b".repeat(40), async read(path) {
+        if (path === "docs/participants.md") return PARTICIPANTS;
+        if (!path.startsWith("src/runtimes/workflow/")) return null;
+        const text = readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
+        return changed.includes(path) ? `${text}# a newer line\n` : text;
+      } };
   },
-};
+});
+const instanceHost = instanceAt();
 
 // A product on `server` holding `files` at PRODUCT_HEAD, whose Actions secrets are `secrets` by name; `calls` notes, in order, every request that would write.
 function product(server, { files = {}, secrets = [] } = {}) {
@@ -200,4 +210,23 @@ test("TST-2026111201: actionsSetup gives the instance commit its files pin and t
     assert.deepEqual(setup.outdated, each.outdated, each.name);
     assert.deepEqual(repo.writes(), [], `${each.name}: nothing is written without setUp`);
   }
+});
+
+// TST-2026120801 · level: unit · module: MOD-runtimes
+// guards: UC-010; THE DASHBOARD WRITES ONLY ON A PERSON'S CLICK
+// given: the GitHub product of TST-2026110912; an instance whose newest commit INSTANCE_COMMIT holds another text of the main-changed template than the one this page was loaded with
+// input: actionsSetup, then setUp
+// expect: setUp fails with PageBehind naming INSTANCE_COMMIT and src/runtimes/workflow/github-main-changed.yml, its message telling to reload the page; nothing is committed and no secret stored
+test("TST-2026120801: setUp writes nothing where the page was loaded with older templates than the instance commit its files would pin", async () => {
+  const files = expectedFiles("github");
+  const repo = product("github", { secrets: ["GPU_KEY"], files: { [files[0].path]: files[0].text.replace("AGENT_M_TOKEN", "OLD_TOKEN") } });
+  const setup = await actionsSetup({ product: { address: address("github").web, host: repo.host, tokenKey: TOKEN_KEY }, instance: { host: instanceAt([TEMPLATE("github-main-changed")]) }, store: store() });
+  await assert.rejects(setup.setUp(), (error) => {
+    assert.equal(error.name, "PageBehind");
+    assert.equal(error.commit, INSTANCE_COMMIT);
+    assert.deepEqual(error.templates, [TEMPLATE("github-main-changed")]);
+    assert.match(error.message, /Reload the page/);
+    return true;
+  });
+  assert.deepEqual(repo.writes(), [], "nothing is written");
 });
