@@ -224,3 +224,18 @@ test("TST-1196003: an item without a merged pull request still waits for accepta
   assert.match(stateOf(states, "ITM-1196-dependent").reason, /ITM-1196-prereq/);
   assert.equal(stateOf(states, "ITM-1196-closed").state, "ready", "known positive: a closed pull request is no merged one");
 });
+
+// TST-2026120901 · level: unit · module: MOD-work-plans
+// guards: PROGRESS AND JOB STATE ARE DERIVED, NOT STORED; UC-032
+// given: a sprint's close-sprint job that is done and works on every item of the sprint, listed first (newest), and for one item an older implement job that failed
+// input: itemStates(items, null, facts)
+// expect: the close-sprint job is no work on an item: an item with no other job is ready, with no job named, and an item whose own job failed is blocked by that job
+test("TST-2026120901: a done close-sprint job is not the job of the items it lists", () => {
+  const close = { record: { id: "JOB-close", kind: "close-sprint", worksOn: ["ITM-CLOSE-A", "ITM-CLOSE-B"] }, state: "done" };
+  const own = { record: { id: "JOB-own", kind: "implement", worksOn: ["ITM-CLOSE-B"] }, state: "failed" };
+  const states = itemStates([item("ITM-CLOSE-A"), item("ITM-CLOSE-B")], null, facts({ jobs: [close, own] }));
+  assert.equal(stateOf(states, "ITM-CLOSE-A").state, "ready", "known positive: no pull request of it exists, and the close job built nothing");
+  assert.equal(stateOf(states, "ITM-CLOSE-A").job, null);
+  assert.equal(stateOf(states, "ITM-CLOSE-B").state, "blocked");
+  assert.equal(stateOf(states, "ITM-CLOSE-B").job, "JOB-own");
+});

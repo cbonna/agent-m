@@ -146,7 +146,8 @@ assignment is the one of the team whose sprint holds it, and the product's one i
   "ready" | "in progress" | "blocked" | "done" | "unknown", reason: string | null, job: string | null, pullRequest:
   string | null }`; `unknown` when the state needs pull requests the host could not read; `reason` for a `done` item its
   mark, null without one; `job` the newest job whose
-  record works on the item, also once that job has ended, and null when there is none.
+  record works on the item, also once that job has ended, and null when there is none; a `close-sprint` job works on no
+  item, though it lists every item of its sprint in `works_on`.
 - `Held` — `{ item: string, sprint: string, team: string, changes: string[], uses: string[] }`: an item a team's sprint
   holds, with the modules it changes and the modules whose interfaces those use.
 - `planSchemas: { planOrder: Schema, sprint: Schema }` — the two schemas, for MOD-documents and

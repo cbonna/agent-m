@@ -134,9 +134,11 @@ function gateReason({ gate, state }) {
   return `${gate.name}, decided by ${gate.decider}${details ? ` (${details})` : ""}`;
 }
 
+// The job that works on the item. A close-sprint job lists every item of its sprint in works_on but builds none of them, so it is nobody's
+// job here: it would show a finished item-less sprint close as the item's own done job, waiting for a pull request that never comes.
 function jobFor(item, jobs) {
   const id = idOf(item);
-  return (jobs ?? []).find((row) => list(row?.record?.worksOn).includes(id)) ?? null;
+  return (jobs ?? []).find((row) => row?.record?.kind !== "close-sprint" && list(row?.record?.worksOn).includes(id)) ?? null;
 }
 
 const jobId = (job) => text(job?.record?.id) || text(job?.id) || "the job";
